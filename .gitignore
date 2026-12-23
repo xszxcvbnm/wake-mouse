@@ -1,0 +1,14 @@
+# Build output (release artifacts are attached to GitHub Releases instead)
+dist/
+bin/
+obj/
+
+# Local settings and IDE state
+WakeMouse-settings.json
+.vs/
+*.user
+*.suo
+
+# Local logs and scratch files
+*.log
+tests/_bin/
