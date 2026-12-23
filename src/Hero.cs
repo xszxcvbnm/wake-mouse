@@ -46,7 +46,7 @@ namespace WakeMouse
                 }
                 g.DrawString("鼠标自动运动与空闲守护 · 只动指针，不乱点击，随时可停", subtitleFont, mutedBrush,
                     new RectangleF(59f * s, 34f * s, 620f * s, 24f * s), left);
-                g.DrawString("v2.0.0", subtitleFont, mutedBrush,
+                g.DrawString("v2.1.0", subtitleFont, mutedBrush,
                     new RectangleF(ClientSize.Width - 150f * s, 24f * s, 150f * s, 24f * s), right);
             }
         }

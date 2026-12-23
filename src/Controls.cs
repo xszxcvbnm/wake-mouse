@@ -1085,6 +1085,12 @@ namespace WakeMouse
             set { _inner.Text = value ?? ""; }
         }
 
+        public int MaxLength
+        {
+            get { return _inner.MaxLength; }
+            set { _inner.MaxLength = value; }
+        }
+
         public void FocusInner()
         {
             _inner.Focus();

@@ -79,7 +79,7 @@ namespace WakeMouse
         {
             return string.Join(Environment.NewLine, new string[]
             {
-                "不眠鼠 WakeMouse 2.0.0",
+                "不眠鼠 WakeMouse 2.1.0",
                 "鼠标自动运动与空闲守护 · 只动指针，不乱点击，随时可停",
                 "",
                 "启动后显示主控制台：",
@@ -88,6 +88,7 @@ namespace WakeMouse
                 "  · 运行中按 F8 暂停并打开调整面板；再按 F8 或点「继续」经过倒计时重新开始。",
                 "  · 按 Ctrl+Alt+Q 可随时紧急停止（两个快捷键都可在主界面重新录制）。",
                 "  · 开启「空闲值守」后，收起主窗口即进入待命：空闲时自动开始，有输入自动暂停。",
+                "  · 点「小胶囊模式」可收起主界面，显示可拖动的悬浮胶囊，一键按当前设置运行。",
                 "  · 关闭悬浮条后仍可用快捷键和托盘图标；托盘菜单可重新打开主界面或退出。",
                 "",
                 "设置保存在 %APPDATA%\\WakeMouse\\settings.json；旧版 OrbitMouse 配置会自动迁移。",
@@ -106,7 +107,7 @@ namespace WakeMouse
 
         private static void ShowVersion()
         {
-            string text = "不眠鼠 WakeMouse 2.0.0";
+            string text = "不眠鼠 WakeMouse 2.1.0";
             if (!TryWriteToConsole(text))
             {
                 MessageBox.Show(text, "不眠鼠 WakeMouse", MessageBoxButtons.OK, MessageBoxIcon.Information);

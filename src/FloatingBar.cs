@@ -301,20 +301,20 @@ namespace WakeMouse
                 {
                     int secondsLeft = Math.Max(1, (int)Math.Ceiling(_countdownRemaining - 0.0001));
                     title = "即将开始转圈";
-                    subtitle = string.Format(CultureInfo.InvariantCulture, "{0} 秒后开始 · 按 {1} 可调整", secondsLeft, _adjustKeyLabel);
+                    subtitle = TimeText.Compact(secondsLeft) + " 后开始 · 按 " + _adjustKeyLabel + " 可调整";
                     DrawCountdownRing(g, ringCx, ringCy, ringR, secondsLeft);
                 }
             }
             else if (_mode == BarMode.Guard)
             {
                 title = "空闲值守中";
-                subtitle = string.IsNullOrEmpty(_hint) ? "有输入会自动暂停 · 按 F8 调整" : _hint;
+                subtitle = string.IsNullOrEmpty(_hint) ? "有输入会自动暂停 · 按 " + _adjustKeyLabel + " 调整" : _hint;
                 DrawActiveRing(g, ringCx, ringCy, ringR, _heading, _directionSign, true);
             }
             else
             {
                 title = _runningTimed ? "正在转圈 · 还剩 " + FormatRemaining(_runningRemaining) : "正在转圈 · 不限时";
-                subtitle = string.IsNullOrEmpty(_hint) ? "按 F8 调整" : _hint;
+                subtitle = string.IsNullOrEmpty(_hint) ? "按 " + _adjustKeyLabel + " 调整" : _hint;
                 DrawActiveRing(g, ringCx, ringCy, ringR, _heading, _directionSign, true);
             }
 
@@ -361,7 +361,8 @@ namespace WakeMouse
             {
                 Font numberFont = UiDrawing.Font(14.5f * s, FontStyle.Bold);
                 RectangleF numberRect = new RectangleF(cx - radius, cy - radius - 0.5f * s, radius * 2f, radius * 2f);
-                g.DrawString(secondsLeft.ToString(CultureInfo.InvariantCulture), numberFont, numberBrush, numberRect, centered);
+                string number = secondsLeft <= 99 ? secondsLeft.ToString(CultureInfo.InvariantCulture) : "…";
+                g.DrawString(number, numberFont, numberBrush, numberRect, centered);
             }
         }
 

@@ -262,6 +262,36 @@ namespace WakeMouse
     }
 
     [DataContract]
+    internal static class TimeText
+    {
+        /// <summary>Human-readable compact duration, e.g. "5 分钟", "1 小时 30 分钟", "45 秒".</summary>
+        public static string Compact(int seconds)
+        {
+            long total = Math.Max(0L, (long)seconds);
+            long days = total / 86400;
+            if (days > 0)
+            {
+                long remainingHours = (total % 86400) / 3600;
+                return days.ToString(CultureInfo.InvariantCulture) + " 天" +
+                    (remainingHours > 0 ? " " + remainingHours.ToString(CultureInfo.InvariantCulture) + " 小时" : "");
+            }
+            long hours = total / 3600;
+            long minutes = (total % 3600) / 60;
+            long secs = total % 60;
+            if (hours > 0)
+            {
+                return hours.ToString(CultureInfo.InvariantCulture) + " 小时" +
+                    (minutes > 0 ? " " + minutes.ToString(CultureInfo.InvariantCulture) + " 分钟" : "");
+            }
+            if (minutes > 0)
+            {
+                return minutes.ToString(CultureInfo.InvariantCulture) + " 分钟" +
+                    (secs > 0 ? " " + secs.ToString(CultureInfo.InvariantCulture) + " 秒" : "");
+            }
+            return total.ToString(CultureInfo.InvariantCulture) + " 秒";
+        }
+    }
+
     internal sealed class AppSettings
     {
         public const int MinRadiusDips = 20;
@@ -277,8 +307,8 @@ namespace WakeMouse
         public const double MaxMicroPeriod = 6.0;
         public const double DefaultMicroPeriod = 1.8;
         public const int MaxKeyExits = 8;
-        public const int MinDurationSeconds = 60;
-        public const int MaxDurationSeconds = 10800;
+        public const int MinDurationSeconds = 1;
+        public const int MaxDurationSeconds = int.MaxValue;
 
         // Motion
         [DataMember] public MotionKind Motion;
@@ -314,6 +344,8 @@ namespace WakeMouse
         [DataMember] public ThemeMode Theme;
         [DataMember] public KeyBinding AdjustHotkey;
         [DataMember] public KeyBinding StopHotkey;
+        [DataMember] public int CapsuleX;
+        [DataMember] public int CapsuleY;
 
         public AppSettings()
         {
@@ -360,6 +392,8 @@ namespace WakeMouse
             Theme = ThemeMode.System;
             AdjustHotkey = KeyBinding.AdjustDefault();
             StopHotkey = KeyBinding.StopDefault();
+            CapsuleX = int.MinValue;
+            CapsuleY = int.MinValue;
         }
 
         public int ActiveRadiusDips { get { return Motion == MotionKind.Micro ? MicroRadiusDips : RadiusDips; } }
@@ -410,6 +444,8 @@ namespace WakeMouse
             Theme = other.Theme;
             AdjustHotkey = other.AdjustHotkey == null ? KeyBinding.AdjustDefault() : new KeyBinding(other.AdjustHotkey.KeyCode, other.AdjustHotkey.Modifiers);
             StopHotkey = other.StopHotkey == null ? KeyBinding.StopDefault() : new KeyBinding(other.StopHotkey.KeyCode, other.StopHotkey.Modifiers);
+            CapsuleX = other.CapsuleX;
+            CapsuleY = other.CapsuleY;
         }
 
         public void Normalize()
@@ -419,10 +455,9 @@ namespace WakeMouse
             PeriodSeconds = ClampDouble(PeriodSeconds, MinPeriodSeconds, MaxPeriodSeconds);
             MicroRadiusDips = ClampInt(MicroRadiusDips, MinMicroRadius, MaxMicroRadius);
             MicroPeriodSeconds = ClampDouble(MicroPeriodSeconds, MinMicroPeriod, MaxMicroPeriod);
-            CountdownSeconds = ClampInt(CountdownSeconds, 0, 10);
+            if (CountdownSeconds < 0) CountdownSeconds = 0;
             if (!Enum.IsDefined(typeof(DurationMode), DurationKind)) DurationKind = DurationMode.Unlimited;
             DurationSeconds = ClampInt(DurationSeconds, MinDurationSeconds, MaxDurationSeconds);
-            DurationSeconds = Math.Max(MinDurationSeconds, (int)Math.Round(DurationSeconds / 60.0) * 60);
             if (!Enum.IsDefined(typeof(AfterStopAction), StopAction)) StopAction = AfterStopAction.StopToMain;
             MouseMoveThresholdPx = ClampInt(MouseMoveThresholdPx, 1, 50);
             if (!Enum.IsDefined(typeof(MouseButtonsMode), MouseButtonsRule)) MouseButtonsRule = MouseButtonsMode.Off;
@@ -435,6 +470,12 @@ namespace WakeMouse
             FloatingBarOpacity = ClampInt(FloatingBarOpacity, 55, 100);
             if (!Enum.IsDefined(typeof(BarPosition), BarPlacement)) BarPlacement = BarPosition.TopCenter;
             if (!Enum.IsDefined(typeof(ThemeMode), Theme)) Theme = ThemeMode.System;
+            if (CapsuleX == int.MinValue || CapsuleY == int.MinValue ||
+                CapsuleX < -100000 || CapsuleX > 100000 || CapsuleY < -100000 || CapsuleY > 100000)
+            {
+                CapsuleX = int.MinValue;
+                CapsuleY = int.MinValue;
+            }
 
             if (KeyExits == null) KeyExits = new List<KeyBinding>();
             for (int i = KeyExits.Count - 1; i >= 0; i--)

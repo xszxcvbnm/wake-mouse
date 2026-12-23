@@ -17,8 +17,8 @@ namespace WakeMouse
         {
             "左键", "右键", "中键", "侧键1", "侧键2", "滚轮↑", "滚轮↓"
         };
-        private static readonly int[] DurationChipMinutes = new int[] { 1, 5, 15, 30, 60, 180 };
-        private static readonly string[] DurationChipLabels = new string[] { "1 分", "5 分", "15 分", "30 分", "60 分", "180 分" };
+        private static readonly int[] DurationChipSeconds = new int[] { 10, 30, 60, 300, 900, 3600 };
+        private static readonly string[] DurationChipLabels = new string[] { "10 秒", "30 秒", "1 分", "5 分", "15 分", "1 小时" };
 
         private void BuildMotionTab(CardPanel card)
         {
@@ -70,48 +70,65 @@ namespace WakeMouse
             _durationSegment.SelectedIndexChanged += OnDurationKindChanged;
             card.Controls.Add(_durationSegment);
 
-            card.Controls.Add(MakeLabel(card, "持续时长", 13.3f, FontStyle.Regular, p.Ink, 24, 72, 108, 40));
-            _durationSlider = MakeSlider(card, 138, 72, 310, 40);
-            _durationSlider.Minimum = 1;
-            _durationSlider.Maximum = 180;
-            _durationSlider.Step = 1;
-            _durationSlider.AccessibleName = "持续时长（分钟）";
-            _durationSlider.ValueChanged += OnDurationValueChanged;
-            card.Controls.Add(_durationSlider);
-            _durationValue = MakeLabel(card, "不限时", 13.2f, FontStyle.Bold, p.AccentDeep, 456, 72, 122, 40);
+            card.Controls.Add(MakeLabel(card, "持续时长", 13.3f, FontStyle.Regular, p.Ink, 24, 72, 108, 36));
+            _durationInput = new BoxedTextBox();
+            _durationInput.LayoutScale = _scale;
+            _durationInput.BackColor = card.BackColor;
+            _durationInput.MaxLength = 10;
+            _durationInput.Bounds = R(138, 72, 130, 36);
+            _durationInput.AccessibleName = "持续时长（秒）";
+            _durationInput.ValueChanged += OnDurationInputChanged;
+            card.Controls.Add(_durationInput);
+            _durationUnitLabel = MakeLabel(card, "秒", 12.4f, FontStyle.Regular, p.Muted, 274, 72, 28, 36);
+            card.Controls.Add(_durationUnitLabel);
+            _durationValue = MakeLabel(card, "不限时", 13.0f, FontStyle.Bold, p.AccentDeep, 314, 72, 266, 36);
             _durationValue.TextAlign = ContentAlignment.MiddleRight;
             card.Controls.Add(_durationValue);
 
-            _durationChips = new PillButton[DurationChipMinutes.Length];
+            _durationChips = new PillButton[DurationChipSeconds.Length];
             float cx = 138f;
-            float[] widths = new float[] { 56f, 56f, 62f, 62f, 68f, 76f };
-            for (int i = 0; i < DurationChipMinutes.Length; i++)
+            float[] widths = new float[] { 58f, 58f, 58f, 58f, 68f, 76f };
+            for (int i = 0; i < DurationChipSeconds.Length; i++)
             {
-                int minutes = DurationChipMinutes[i];
+                int seconds = DurationChipSeconds[i];
                 PillButton chip = MakeButton(card, DurationChipLabels[i], PillStyle.Secondary, 11.3f, FontStyle.Regular,
-                    cx, 120, widths[i], 28);
-                chip.Click += delegate { ApplyDurationPreset(minutes); };
+                    cx, 122, widths[i], 28);
+                chip.Click += delegate { ApplyDurationPreset(seconds); };
                 card.Controls.Add(chip);
                 _durationChips[i] = chip;
                 cx += widths[i] + 6f;
             }
 
-            card.Controls.Add(MakeLabel(card, "停止后动作", 13.3f, FontStyle.Regular, p.Ink, 24, 168, 112, 32));
-            _stopActionSegment = MakeSegment(card, new string[] { "返回主界面", "退出程序" }, 138, 168, 300, 32, "停止后动作");
+            card.Controls.Add(MakeLabel(card, "准备倒计时", 13.3f, FontStyle.Regular, p.Ink, 24, 166, 112, 36));
+            _countdownInput = new BoxedTextBox();
+            _countdownInput.LayoutScale = _scale;
+            _countdownInput.BackColor = card.BackColor;
+            _countdownInput.MaxLength = 10;
+            _countdownInput.Bounds = R(138, 166, 130, 36);
+            _countdownInput.AccessibleName = "准备倒计时（秒）";
+            _countdownInput.ValueChanged += OnCountdownInputChanged;
+            card.Controls.Add(_countdownInput);
+            card.Controls.Add(MakeLabel(card, "秒", 12.4f, FontStyle.Regular, p.Muted, 274, 166, 28, 36));
+            card.Controls.Add(MakeLabel(card, "0 = 松开输入后立即开始", 11.2f, FontStyle.Regular, p.Muted,
+                318, 166, 262, 36));
+
+            card.Controls.Add(MakeLabel(card, "停止后动作", 13.3f, FontStyle.Regular, p.Ink, 24, 220, 112, 32));
+            _stopActionSegment = MakeSegment(card, new string[] { "返回主界面", "退出程序" }, 138, 220, 300, 32, "停止后动作");
             _stopActionSegment.SelectedIndexChanged += OnStopActionChanged;
             card.Controls.Add(_stopActionSegment);
 
-            card.Controls.Add(MakeLabel(card, "结束提示音", 13.3f, FontStyle.Regular, p.Ink, 24, 216, 112, 32));
-            _soundToggle = MakeToggle(card, 138, 220, "结束提示音");
+            card.Controls.Add(MakeLabel(card, "结束提示音", 13.3f, FontStyle.Regular, p.Ink, 24, 266, 112, 32));
+            _soundToggle = MakeToggle(card, 138, 270, "结束提示音");
             _soundToggle.CheckedChanged += OnSoundToggleChanged;
             card.Controls.Add(_soundToggle);
             card.Controls.Add(MakeLabel(card, "限时结束时播放系统提示音（默认关闭）", 11.4f, FontStyle.Regular, p.Muted,
-                196, 216, 360, 32));
+                196, 266, 360, 32));
 
             HintBox hint = MakeHint(card,
-                "时长只累计真正转圈的时间——倒计时、调整模式都不计入。\n" +
-                "到达设定时长后按「停止后动作」执行；空闲值守由空闲状态自动启停，不受此限时设置影响。",
-                24, 276, 556, 86);
+                "持续时长输入 1 秒到约 68 年；输入 0 或选择不限时表示一直运行。\n" +
+                "准备倒计时可输入 0 到任意秒数（0 = 立即开始），没有额外上限。\n" +
+                "时长只累计真正转圈的时间；到达时限后按「停止后动作」执行；空闲值守不受此限时设置影响。",
+                24, 312, 556, 86);
             card.Controls.Add(hint);
         }
 
@@ -316,7 +333,7 @@ namespace WakeMouse
             card.Controls.Add(_resetButton);
 
             HintBox hint = MakeHint(card,
-                "上方内置模板只改运动、时长与退出规则，不改主题和快捷键。\n" +
+                "「小胶囊模式」会把主界面收起为悬浮胶囊，一键按当前设置运行。\n" +
                 "自定义方案与普通设置会自动保存；导入配置会替换当前设置，建议先导出备份。\n" +
                 "所有数据只保存在本机，不会上传。",
                 24, 320, 556, 86);
@@ -491,30 +508,72 @@ namespace WakeMouse
             S.DurationKind = _durationSegment.SelectedIndex == 1 ? DurationMode.Timed : DurationMode.Unlimited;
             if (S.DurationKind == DurationMode.Timed)
             {
-                if (S.DurationSeconds < 60) S.DurationSeconds = 600;
-                int minutes = Math.Max(1, Math.Min(180, (int)Math.Round(S.DurationSeconds / 60.0)));
-                _durationSlider.SetValueSilently(minutes);
+                if (S.DurationSeconds < AppSettings.MinDurationSeconds) S.DurationSeconds = 600;
+                _loading = true;
+                _durationInput.Value = S.DurationSeconds.ToString(CultureInfo.InvariantCulture);
+                _loading = false;
+            }
+            else
+            {
+                _loading = true;
+                _durationInput.Value = "0";
+                _loading = false;
             }
             UpdateDynamicStates();
             UpdateValueLabels();
             OnSettingsChangedOnly();
         }
 
-        private void OnDurationValueChanged(object sender, EventArgs e)
+        private void OnDurationInputChanged(object sender, EventArgs e)
         {
             if (_loading) return;
-            S.DurationSeconds = Math.Max(AppSettings.MinDurationSeconds, (int)Math.Round(_durationSlider.Value) * 60);
+            int seconds;
+            if (!int.TryParse(_durationInput.Value.Trim(), NumberStyles.None,
+                CultureInfo.InvariantCulture, out seconds)) return;
+            if (seconds == 0)
+            {
+                if (S.DurationKind != DurationMode.Unlimited)
+                {
+                    S.DurationKind = DurationMode.Unlimited;
+                    _loading = true;
+                    _durationSegment.SetSelectedSilently(0);
+                    _loading = false;
+                }
+            }
+            else
+            {
+                S.DurationSeconds = seconds;
+                if (S.DurationKind != DurationMode.Timed)
+                {
+                    S.DurationKind = DurationMode.Timed;
+                    _loading = true;
+                    _durationSegment.SetSelectedSilently(1);
+                    _loading = false;
+                }
+            }
+            UpdateValueLabels();
+            UpdateDynamicStates();
+            OnSettingsChangedOnly();
+        }
+
+        private void OnCountdownInputChanged(object sender, EventArgs e)
+        {
+            if (_loading) return;
+            int seconds;
+            if (!int.TryParse(_countdownInput.Value.Trim(), NumberStyles.None,
+                CultureInfo.InvariantCulture, out seconds)) return;
+            S.CountdownSeconds = seconds;
             UpdateValueLabels();
             OnSettingsChangedOnly();
         }
 
-        private void ApplyDurationPreset(int minutes)
+        private void ApplyDurationPreset(int seconds)
         {
             S.DurationKind = DurationMode.Timed;
-            S.DurationSeconds = Math.Max(AppSettings.MinDurationSeconds, minutes * 60);
+            S.DurationSeconds = Math.Max(AppSettings.MinDurationSeconds, seconds);
             _loading = true;
             _durationSegment.SetSelectedSilently(1);
-            _durationSlider.SetValueSilently(Math.Max(1, Math.Min(180, minutes)));
+            _durationInput.Value = S.DurationSeconds.ToString(CultureInfo.InvariantCulture);
             _loading = false;
             UpdateDynamicStates();
             UpdateValueLabels();

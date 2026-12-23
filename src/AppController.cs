@@ -53,9 +53,11 @@ namespace WakeMouse
         private MainForm _mainForm;
         private QuickPanel _quickPanel;
         private FloatingBar _floatingBar;
+        private MiniCapsuleForm _miniCapsule;
         private NotifyIcon _tray;
         private ContextMenuStrip _trayMenu;
         private ToolStripMenuItem _trayOpenItem;
+        private ToolStripMenuItem _trayCapsuleItem;
         private ToolStripMenuItem _trayStartItem;
         private ToolStripMenuItem _trayStopItem;
         private Icon _trayIcon;
@@ -86,6 +88,7 @@ namespace WakeMouse
         private Thread _engineThread;
         private Stopwatch _engineClock;
         private volatile bool _engineRunning;
+        private volatile bool _engineAllowUserInterference;
         private int _engineFailureReason;
         private int _lastTargetX;
         private int _lastTargetY;
@@ -120,6 +123,7 @@ namespace WakeMouse
 
         private string _idleStatusText = "";
         private string _idleDetailText = "";
+        private bool _capsuleMode;
 
         private string AdjustKeyName
         {
@@ -157,6 +161,7 @@ namespace WakeMouse
                 _mainForm = new MainForm(this);
                 _quickPanel = new QuickPanel(this);
                 _floatingBar = new FloatingBar();
+                _miniCapsule = new MiniCapsuleForm(this);
                 CreateTray();
                 CreateUiTimer();
 
@@ -224,6 +229,8 @@ namespace WakeMouse
             _trayMenu = new ContextMenuStrip();
             _trayOpenItem = new ToolStripMenuItem("打开主界面 / 调整");
             _trayOpenItem.Click += delegate { OpenMainFromTray(); };
+            _trayCapsuleItem = new ToolStripMenuItem("切换到快捷胶囊");
+            _trayCapsuleItem.Click += delegate { EnterCapsuleMode(); };
             _trayStartItem = new ToolStripMenuItem("开始转圈");
             _trayStartItem.Click += delegate { StartManual(); };
             _trayStopItem = new ToolStripMenuItem("紧急停止");
@@ -231,6 +238,7 @@ namespace WakeMouse
             ToolStripMenuItem exitItem = new ToolStripMenuItem("退出不眠鼠");
             exitItem.Click += delegate { Shutdown(); };
             _trayMenu.Items.Add(_trayOpenItem);
+            _trayMenu.Items.Add(_trayCapsuleItem);
             _trayMenu.Items.Add(_trayStartItem);
             _trayMenu.Items.Add(_trayStopItem);
             _trayMenu.Items.Add(new ToolStripSeparator());
@@ -484,6 +492,81 @@ namespace WakeMouse
         }
 
         // ---------------------------------------------------------------------------------
+        // Mini capsule mode
+        // ---------------------------------------------------------------------------------
+        public void EnterCapsuleMode()
+        {
+            if (_shuttingDown || _state != AppState.Idle) return;
+            _capsuleMode = true;
+            if (_mainForm != null && _mainForm.Visible) _mainForm.Hide();
+            RestoreExternalForeground();
+            UpdateCapsuleVisibility();
+            UpdateTrayState();
+        }
+
+        public void OpenMainFromCapsule()
+        {
+            if (_shuttingDown) return;
+            if (_state != AppState.Idle) return;
+            ShowMainIdle();
+        }
+
+        public void CapsuleMoved(int x, int y)
+        {
+            _config.Settings.CapsuleX = x;
+            _config.Settings.CapsuleY = y;
+            MarkSettingsEdited();
+        }
+
+        private string BuildCapsuleSummary()
+        {
+            AppSettings s = _config.Settings;
+            string motion;
+            if (s.Motion == MotionKind.Micro)
+                motion = "微动 " + s.MicroRadiusDips + "px · " + s.MicroPeriodSeconds.ToString("0.0", CultureInfo.InvariantCulture) + "s/圈";
+            else
+                motion = "大圈 " + s.RadiusDips + "px · " + s.PeriodSeconds.ToString("0.0", CultureInfo.InvariantCulture) + "s/圈";
+            string duration = s.DurationKind == DurationMode.Timed ? TimeText.Compact(s.DurationSeconds) : "不限时";
+            string summary = motion + " · " + duration;
+            if (s.CountdownSeconds > 0) summary += " · 准备 " + TimeText.Compact(s.CountdownSeconds);
+            return summary;
+        }
+
+        private void UpdateCapsuleVisibility()
+        {
+            if (_miniCapsule == null || _miniCapsule.IsDisposed) return;
+            bool show = _capsuleMode && !_shuttingDown && !_sessionLocked &&
+                _state == AppState.Idle &&
+                _mainForm != null && !_mainForm.Visible &&
+                _quickPanel != null && !_quickPanel.Visible;
+            if (!show)
+            {
+                _miniCapsule.HideCapsule();
+                return;
+            }
+            string summary = BuildCapsuleSummary();
+            if (_miniCapsule.Visible)
+            {
+                _miniCapsule.SetSummary(summary);
+                return;
+            }
+            MonitorContext monitor;
+            try { monitor = GetPreferredMonitor(); }
+            catch (Exception) { monitor = NativeMethods.GetMonitorAtCursor(); }
+            _miniCapsule.ShowLauncher(monitor, _config.Settings.BarPlacement,
+                _config.Settings.CapsuleX, _config.Settings.CapsuleY, summary);
+        }
+
+        private void ShowCapsuleIdle()
+        {
+            if (_quickPanel != null) _quickPanel.HideForContinue();
+            if (_floatingBar != null) _floatingBar.HideBar();
+            if (_mainForm != null && _mainForm.Visible) _mainForm.Hide();
+            UpdateCapsuleVisibility();
+            UpdateTrayState();
+        }
+
+        // ---------------------------------------------------------------------------------
         // State changes and user actions
         // ---------------------------------------------------------------------------------
         public void StartManual()
@@ -514,6 +597,7 @@ namespace WakeMouse
             _keyCaptureSuspended = false;
             if (_quickPanel != null && _quickPanel.Visible) _quickPanel.HideForContinue();
             if (_mainForm != null && _mainForm.Visible) _mainForm.Hide();
+            if (_miniCapsule != null) _miniCapsule.HideCapsule();
             RestoreExternalForeground();
         }
 
@@ -584,6 +668,7 @@ namespace WakeMouse
             {
                 SaveConfigNow();
             }
+            UpdateCapsuleVisibility();
         }
 
         private void UpdateCountdownBar(double remaining, bool waiting)
@@ -681,6 +766,7 @@ namespace WakeMouse
         {
             if (_state != AppState.Running && _state != AppState.Countdown) return;
             RunMode source = _runMode == RunMode.Guard ? RunMode.Guard : RunMode.Manual;
+            if (showMain) _capsuleMode = false;
             if (_state == AppState.Running && _runMode == RunMode.Manual)
             {
                 double delta = (Stopwatch.GetTimestamp() - _lastActiveTick) / (double)Stopwatch.Frequency;
@@ -696,9 +782,7 @@ namespace WakeMouse
             {
                 if (_quickPanel != null) _quickPanel.HideForContinue();
                 _mainForm.ReloadFromSettings();
-                if (!_mainForm.Visible) _mainForm.Show();
-                _mainForm.Activate();
-                _mainForm.BringToFront();
+                PresentMainForm();
             }
             else
             {
@@ -719,10 +803,7 @@ namespace WakeMouse
                     _state = AppState.Idle;
                     _runMode = RunMode.None;
                     _adjustSource = RunMode.None;
-                    if (_quickPanel != null) _quickPanel.HideForContinue();
-                    _floatingBar.HideBar();
-                    if (_mainForm != null && !_mainForm.Visible) { _mainForm.ReloadFromSettings(); _mainForm.Show(); _mainForm.Activate(); }
-                    UpdateTrayState();
+                    ShowMainIdle();
                     return;
                 }
                 _state = AppState.Idle;
@@ -778,19 +859,29 @@ namespace WakeMouse
                 _idleDetailText = "";
             }
             ResetTriggerRuntime();
-            ShowMainIdle();
+            if (source == RunMode.Manual && _capsuleMode) ShowCapsuleIdle();
+            else ShowMainIdle();
             SaveConfigNow();
         }
 
         public void ShowMainFromAdjustment()
         {
             if (_shuttingDown || _state != AppState.Adjusting) return;
+            _capsuleMode = false;
             if (_quickPanel != null) _quickPanel.HideForContinue();
             _mainForm.ReloadFromSettings();
+            PresentMainForm();
+            UpdateTrayState();
+        }
+
+        private void PresentMainForm()
+        {
+            if (_mainForm == null || _mainForm.IsDisposed) return;
+            if (_mainForm.WindowState == FormWindowState.Minimized)
+                _mainForm.WindowState = FormWindowState.Normal;
             if (!_mainForm.Visible) _mainForm.Show();
             _mainForm.Activate();
             _mainForm.BringToFront();
-            UpdateTrayState();
         }
 
         public void HideMainToTrayAndArmGuard()
@@ -805,12 +896,12 @@ namespace WakeMouse
         private void ShowMainIdle()
         {
             if (_shuttingDown) return;
+            _capsuleMode = false;
+            if (_miniCapsule != null) _miniCapsule.HideCapsule();
             if (_quickPanel != null) _quickPanel.HideForContinue();
             if (_floatingBar != null) _floatingBar.HideBar();
             _mainForm.ReloadFromSettings();
-            if (!_mainForm.Visible) _mainForm.Show();
-            _mainForm.Activate();
-            _mainForm.BringToFront();
+            PresentMainForm();
             UpdateTrayState();
         }
 
@@ -864,7 +955,8 @@ namespace WakeMouse
             }
             _idleStatusText = timed ? "已停止：设定的时长已完成" : "已停止：" + reason;
             _idleDetailText = "";
-            ShowMainIdle();
+            if (_capsuleMode) ShowCapsuleIdle();
+            else ShowMainIdle();
         }
 
         private void HandleEngineFailure(int failure)
@@ -981,6 +1073,7 @@ namespace WakeMouse
         private void StartEngine(OrbitPlan plan)
         {
             _engineRunning = true;
+            _engineAllowUserInterference = _runMode == RunMode.Manual;
             _engineClock = Stopwatch.StartNew();
             OrbitPoint initial = plan.PositionAt(0.0);
             _lastTargetX = (int)Math.Round(initial.X);
@@ -1045,8 +1138,22 @@ namespace WakeMouse
                         deviationFrames++;
                         if (deviationFrames >= CursorDeviationFrames)
                         {
-                            SetEngineFailure(EngineFailureCursorMismatch);
-                            break;
+                            if (_engineAllowUserInterference && IsRecentUserInput())
+                            {
+                                // The user moved the pointer while a manual run is active.
+                                // Whether this ends the run is decided only by the configured
+                                // exit rules; when "mouse movement exit" is disabled it must
+                                // keep running. Adopt the real pointer as the next reference
+                                // and try to rejoin the planned orbit instead of stopping.
+                                Volatile.Write(ref _lastTargetX, actual.X);
+                                Volatile.Write(ref _lastTargetY, actual.Y);
+                                deviationFrames = 0;
+                            }
+                            else
+                            {
+                                SetEngineFailure(EngineFailureCursorMismatch);
+                                break;
+                            }
                         }
                     }
                     else deviationFrames = 0;
@@ -1102,6 +1209,12 @@ namespace WakeMouse
         private void SetEngineFailure(int reason)
         {
             Interlocked.CompareExchange(ref _engineFailureReason, reason, 0);
+        }
+
+        private bool IsRecentUserInput()
+        {
+            long lastInput = Volatile.Read(ref _lastUserInputTimestamp);
+            return (Stopwatch.GetTimestamp() - lastInput) <= Stopwatch.Frequency * 600L / 1000L;
         }
 
         // ---------------------------------------------------------------------------------
@@ -1250,15 +1363,7 @@ namespace WakeMouse
             }
             else
             {
-                if (_mainForm != null && _mainForm.Visible)
-                {
-                    _mainForm.Activate();
-                    _mainForm.BringToFront();
-                }
-                else
-                {
-                    ShowMainIdle();
-                }
+                ShowMainIdle();
             }
         }
 
@@ -1539,8 +1644,7 @@ namespace WakeMouse
             if (_state == AppState.Running || _state == AppState.Countdown) EnterAdjustment(true);
             else if (_state == AppState.Adjusting)
             {
-                if (_quickPanel.Visible) ShowMainFromAdjustment();
-                else { _mainForm.ReloadFromSettings(); _mainForm.Show(); _mainForm.Activate(); }
+                ShowMainFromAdjustment();
             }
             else ShowMainIdle();
         }
@@ -1554,6 +1658,7 @@ namespace WakeMouse
             else if (_state == AppState.Running && _runMode == RunMode.Guard) text = "不眠鼠 · 空闲值守中";
             else if (_state == AppState.Running) text = "不眠鼠 · 正在转圈";
             else if (_config.Settings.IdleGuardEnabled && !_mainForm.Visible) text = "不眠鼠 · 值守待命";
+            else if (_capsuleMode) text = "不眠鼠 · 快捷胶囊";
             else text = "不眠鼠 · 待机";
             if (text.Length > 63) text = text.Substring(0, 63);
             _tray.Text = text;
@@ -1565,6 +1670,7 @@ namespace WakeMouse
             if (_trayOpenItem == null) return;
             bool active = _state != AppState.Idle;
             _trayOpenItem.Text = active ? "打开主界面 / 调整" : "打开主界面";
+            _trayCapsuleItem.Enabled = _state == AppState.Idle && !_capsuleMode;
             _trayStartItem.Enabled = _state == AppState.Idle;
             _trayStopItem.Enabled = active || _config.Settings.IdleGuardEnabled;
         }
@@ -1588,6 +1694,7 @@ namespace WakeMouse
             if (_tray != null) _tray.Visible = false;
             if (_quickPanel != null && !_quickPanel.IsDisposed) _quickPanel.ClosePermanently();
             if (_floatingBar != null && !_floatingBar.IsDisposed) _floatingBar.ClosePermanently();
+            if (_miniCapsule != null && !_miniCapsule.IsDisposed) _miniCapsule.ClosePermanently();
             if (_mainForm != null && !_mainForm.IsDisposed)
             {
                 if (_mainForm.Visible)
@@ -1627,6 +1734,7 @@ namespace WakeMouse
                 if (_trayIcon != null) { try { _trayIcon.Dispose(); } catch (Exception) { } _trayIcon = null; }
                 if (_quickPanel != null) { try { if (!_quickPanel.IsDisposed) _quickPanel.Dispose(); } catch (Exception) { } _quickPanel = null; }
                 if (_floatingBar != null) { try { if (!_floatingBar.IsDisposed) _floatingBar.Dispose(); } catch (Exception) { } _floatingBar = null; }
+                if (_miniCapsule != null) { try { if (!_miniCapsule.IsDisposed) _miniCapsule.Dispose(); } catch (Exception) { } _miniCapsule = null; }
                 if (_mainForm != null) { try { if (!_mainForm.IsDisposed) _mainForm.Dispose(); } catch (Exception) { } _mainForm = null; }
             }
             base.Dispose(disposing);

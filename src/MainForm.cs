@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
@@ -15,6 +14,8 @@ namespace WakeMouse
 
         private readonly AppController _app;
         private float _scale = 1f;
+        private float _offsetX;
+        private float _offsetY;
         private bool _uiReady;
         private bool _loading;
         private bool _allowCloseForShutdown;
@@ -42,9 +43,11 @@ namespace WakeMouse
 
         // Tab 2: duration
         private SegmentedControl _durationSegment;
-        private SliderBar _durationSlider;
+        private BoxedTextBox _durationInput;
+        private Label _durationUnitLabel;
         private Label _durationValue;
         private PillButton[] _durationChips;
+        private BoxedTextBox _countdownInput;
         private SegmentedControl _stopActionSegment;
         private ToggleSwitch _soundToggle;
 
@@ -88,8 +91,8 @@ namespace WakeMouse
             _app = app;
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.FixedSingle;
-            MaximizeBox = false;
-            MinimizeBox = false;
+            MaximizeBox = true;
+            MinimizeBox = true;
             StartPosition = FormStartPosition.Manual;
             KeyPreview = true;
             BackColor = ThemeManager.Current.Window;
@@ -109,6 +112,12 @@ namespace WakeMouse
         private Rectangle R(float x, float y, float width, float height)
         {
             return new Rectangle((int)Math.Round(x * _scale), (int)Math.Round(y * _scale),
+                (int)Math.Round(width * _scale), (int)Math.Round(height * _scale));
+        }
+
+        private Rectangle RootR(float x, float y, float width, float height)
+        {
+            return new Rectangle((int)Math.Round(_offsetX + x * _scale), (int)Math.Round(_offsetY + y * _scale),
                 (int)Math.Round(width * _scale), (int)Math.Round(height * _scale));
         }
 
@@ -134,7 +143,7 @@ namespace WakeMouse
             float fit = Math.Min(fitW, fitH);
             float scale = requested;
             if (fit < scale) scale = Math.Max(0.65f, fit);
-            RebuildUi(scale);
+            RebuildUi(scale, true);
             int x = work.Left + (work.Width - Width) / 2;
             int y = work.Top + (work.Height - Height) / 2;
             if (x < work.Left) x = work.Left;
@@ -159,8 +168,36 @@ namespace WakeMouse
         {
             base.OnDpiChanged(e);
             if (!_uiReady) return;
-            RebuildUi(e.DeviceDpiNew / 96f);
-            Location = e.SuggestedRectangle.Location;
+            if (WindowState == FormWindowState.Maximized) RefitToClient();
+            else RebuildUi(e.DeviceDpiNew / 96f, true);
+            if (WindowState == FormWindowState.Normal) Location = e.SuggestedRectangle.Location;
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (!_uiReady || IsDisposed) return;
+            if (WindowState == FormWindowState.Minimized) return;
+            if (ClientSize.Width < 200 || ClientSize.Height < 200) return;
+            RefitToClient();
+        }
+
+        private void RefitToClient()
+        {
+            float scale = Math.Min(ClientSize.Width / DesignWidth, ClientSize.Height / DesignHeight);
+            if (float.IsNaN(scale) || float.IsInfinity(scale) || scale <= 0f) return;
+            if (scale < 0.65f) scale = 0.65f;
+            if (scale > 4.5f) scale = 4.5f;
+            float contentWidth = DesignWidth * scale;
+            float contentHeight = DesignHeight * scale;
+            float offsetX = Math.Max(0f, (ClientSize.Width - contentWidth) / 2f);
+            float offsetY = Math.Max(0f, (ClientSize.Height - contentHeight) / 2f);
+            if (Math.Abs(scale - _scale) > 0.0005f ||
+                Math.Abs(offsetX - _offsetX) > 0.75f ||
+                Math.Abs(offsetY - _offsetY) > 0.75f)
+            {
+                RebuildUi(scale, false);
+            }
         }
 
         protected override void OnShown(EventArgs e)
@@ -178,7 +215,7 @@ namespace WakeMouse
         public void RebuildForTheme()
         {
             float s = _scale;
-            RebuildUi(s);
+            RebuildUi(s, false);
         }
 
         public void ReloadFromSettings()
@@ -245,7 +282,7 @@ namespace WakeMouse
             _stopButton.BackColor = HeroPalette.Bottom;
         }
 
-        private void RebuildUi(float scale)
+        private void RebuildUi(float scale, bool resizeWindow)
         {
             if (scale < 0.65f) scale = 0.65f;
             if (scale > 4.5f) scale = 4.5f;
@@ -263,7 +300,17 @@ namespace WakeMouse
 
             ThemePalette p = ThemeManager.Current;
             BackColor = p.Window;
-            ClientSize = new Size((int)Math.Round(DesignWidth * scale), (int)Math.Round(DesignHeight * scale));
+            if (resizeWindow)
+            {
+                ClientSize = new Size((int)Math.Round(DesignWidth * scale), (int)Math.Round(DesignHeight * scale));
+                _offsetX = 0f;
+                _offsetY = 0f;
+            }
+            else
+            {
+                _offsetX = Math.Max(0f, (ClientSize.Width - DesignWidth * scale) / 2f);
+                _offsetY = Math.Max(0f, (ClientSize.Height - DesignHeight * scale) / 2f);
+            }
             if (IsHandleCreated) NativeMethods.SetDarkTitleBar(Handle, ThemeManager.IsDark);
             _toolTip = new ToolTip();
             _toolTip.AutoPopDelay = 9000;
@@ -272,13 +319,13 @@ namespace WakeMouse
             _toolTip.ShowAlways = true;
 
             _header = new BrandHeader();
-            _header.Bounds = R(24, 10, 912, 64);
+            _header.Bounds = RootR(24, 10, 912, 64);
             _header.LayoutScale = scale;
             _header.BackColor = p.Window;
             Controls.Add(_header);
 
             _hero = new HeroPanel();
-            _hero.Bounds = R(24, 86, 292, 514);
+            _hero.Bounds = RootR(24, 86, 292, 514);
             _hero.LayoutScale = scale;
             _hero.BackColor = p.Window;
             Controls.Add(_hero);
@@ -293,27 +340,20 @@ namespace WakeMouse
             _stopButton.Click += delegate { OnSecondaryClicked(); };
             _hero.Controls.Add(_stopButton);
 
-            // Scenario templates
-            Label templateLabel = MakeLabel(this, "场景模板", 11.5f, FontStyle.Bold, p.Muted, RightX, TopY + 4f, 48, 26);
-            Controls.Add(templateLabel);
-            List<TemplateEntry> templates = Templates.All();
-            float tx = RightX + 50f;
-            float[] widths = new float[] { 82f, 96f, 82f, 82f };
-            for (int i = 0; i < templates.Count; i++)
-            {
-                TemplateEntry entry = templates[i];
-                PillButton button = MakeButton(this, entry.Name, PillStyle.Secondary, 11.8f, FontStyle.Regular,
-                    tx, TopY + 1f, widths[i], 30f);
-                button.BackColor = p.Window;
-                button.Click += delegate { ApplyTemplate(entry.Id); };
-                _toolTip.SetToolTip(button, entry.Tooltip);
-                Controls.Add(button);
-                tx += widths[i] + 6f;
-            }
+            Label capsuleLabel = MakeLabel(this, "快捷胶囊：收起主界面，悬浮一键运行当前设置",
+                11.0f, FontStyle.Regular, p.Muted, RightX, TopY + 4f, 444, 28);
+            Controls.Add(capsuleLabel);
+            PillButton capsuleButton = MakeButton(this, "小胶囊模式", PillStyle.Secondary, 11.4f, FontStyle.Bold,
+                RightX + 604 - 102, TopY + 1f, 102, 30);
+            capsuleButton.BackColor = p.Window;
+            capsuleButton.Click += delegate { OnCapsuleModeClicked(); };
+            _toolTip.SetToolTip(capsuleButton,
+                "收起主界面，显示可拖动的悬浮胶囊；点击胶囊上的“一键运行”即可按当前设置开始。");
+            Controls.Add(capsuleButton);
 
             _tabs = new SegmentedControl();
             _tabs.Items = new string[] { "轨迹", "时长", "退出规则", "值守与外观", "方案" };
-            _tabs.Bounds = R(RightX, TopY + 40f, 604, 34);
+            _tabs.Bounds = RootR(RightX, TopY + 40f, 604, 34);
             _tabs.LayoutScale = scale;
             _tabs.BackColor = p.Window;
             _tabs.AccessibleName = "设置分类";
@@ -326,7 +366,7 @@ namespace WakeMouse
                 CardPanel card = new CardPanel();
                 card.LayoutScale = scale;
                 card.BackColor = p.Surface;
-                card.Bounds = R(RightX, TopY + 82f, 604, 432);
+                card.Bounds = RootR(RightX, TopY + 82f, 604, 432);
                 card.Visible = false;
                 _tabPanels[i] = card;
                 Controls.Add(card);
@@ -356,7 +396,7 @@ namespace WakeMouse
             label.TextAlign = ContentAlignment.MiddleLeft;
             label.UseMnemonic = false;
             label.Text = text;
-            label.Bounds = R(x, y, width, height);
+            label.Bounds = parent == this ? RootR(x, y, width, height) : R(x, y, width, height);
             return label;
         }
 
@@ -368,7 +408,7 @@ namespace WakeMouse
             button.Font = UiDrawing.Font(px * _scale, fontStyle);
             button.LayoutScale = _scale;
             button.BackColor = parent.BackColor;
-            button.Bounds = R(x, y, width, height);
+            button.Bounds = parent == this ? RootR(x, y, width, height) : R(x, y, width, height);
             return button;
         }
 
@@ -454,11 +494,10 @@ namespace WakeMouse
             }
         }
 
-        private void ApplyTemplate(TemplateId id)
+        private void OnCapsuleModeClicked()
         {
-            Templates.Apply(S, id);
-            _app.MarkSettingsEdited();
-            RequestUiRefresh();
+            if (_recordTarget != 0) EndKeyRecording();
+            _app.EnterCapsuleMode();
         }
 
         private void RequestUiRefresh()
@@ -486,7 +525,9 @@ namespace WakeMouse
             SetMotionSliderValues();
             _directionSegment.SetSelectedSilently(s.Clockwise ? 0 : 1);
             _durationSegment.SetSelectedSilently(s.DurationKind == DurationMode.Timed ? 1 : 0);
-            _durationSlider.SetValueSilently(Math.Round(s.DurationSeconds / 60.0));
+            _durationInput.Value = s.DurationKind == DurationMode.Timed
+                ? s.DurationSeconds.ToString(CultureInfo.InvariantCulture) : "0";
+            _countdownInput.Value = s.CountdownSeconds.ToString(CultureInfo.InvariantCulture);
             _stopActionSegment.SetSelectedSilently((int)s.StopAction);
             _soundToggle.SetCheckedSilently(s.CompletionSound);
             _mouseMoveToggle.SetCheckedSilently(s.MouseMoveExitEnabled);
@@ -560,7 +601,7 @@ namespace WakeMouse
             _motionRadiusValue.Text = ((int)Math.Round(_motionRadiusSlider.Value)).ToString(CultureInfo.InvariantCulture) + " px";
             _motionPeriodValue.Text = _motionPeriodSlider.Value.ToString("0.0", CultureInfo.InvariantCulture) + " 秒";
             _durationValue.Text = s.DurationKind == DurationMode.Timed
-                ? ((int)Math.Round(_durationSlider.Value)).ToString(CultureInfo.InvariantCulture) + " 分钟"
+                ? TimeText.Compact(s.DurationSeconds)
                 : "不限时";
             _mouseThresholdValue.Text = ((int)Math.Round(_mouseMoveThresholdSlider.Value)).ToString(CultureInfo.InvariantCulture) + " px";
             _idleStartValue.Text = FormatSeconds((int)Math.Round(_idleStartSlider.Value));
@@ -573,7 +614,8 @@ namespace WakeMouse
             ThemePalette p = ThemeManager.Current;
             AppSettings s = S;
             bool timed = s.DurationKind == DurationMode.Timed;
-            _durationSlider.Enabled = timed;
+            _durationInput.Enabled = timed;
+            _durationUnitLabel.ForeColor = timed ? p.Muted : p.Faint;
             _durationValue.ForeColor = timed ? p.AccentDeep : p.Faint;
 
             _mouseMoveThresholdSlider.Enabled = s.MouseMoveExitEnabled;

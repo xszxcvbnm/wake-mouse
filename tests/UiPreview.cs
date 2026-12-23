@@ -45,18 +45,27 @@ namespace WakeMouse
             app.Settings.MouseButtonsRule = MouseButtonsMode.Custom;
             app.Settings.MouseButtons = MouseButtonFlags.Left | MouseButtonFlags.Right | MouseButtonFlags.X1;
             app.Settings.Confirm = ConfirmMode.Hold;
-            tabs.SelectedIndex = 2;
             form.RebuildForTheme();
+            tabs = (SegmentedControl)tabsField.GetValue(form);
+            tabs.SelectedIndex = 2;
             Pump(150);
             Capture(form, Path.Combine(output, "main-exit-custom.png"));
             app.Settings.CopyFrom(new AppSettings());
             // Dark theme on the exit rules tab.
             app.Settings.Theme = ThemeMode.Dark;
             ThemeManager.SetMode(ThemeMode.Dark);
-            tabs.SelectedIndex = 2;
             form.RebuildForTheme();
+            tabs = (SegmentedControl)tabsField.GetValue(form);
+            tabs.SelectedIndex = 2;
             Pump(150);
             Capture(form, Path.Combine(output, "main-dark.png"));
+
+            // Check the maximized (full-screen) layout. This is a preview-only file.
+            form.WindowState = FormWindowState.Maximized;
+            Pump(450);
+            Capture(form, Path.Combine(output, "_main-maximized.png"));
+            form.WindowState = FormWindowState.Normal;
+            Pump(350);
 
             // Quick adjust panel (manual adjustment state).
             app.Settings.Theme = ThemeMode.Light;
@@ -88,6 +97,15 @@ namespace WakeMouse
             Pump(110);
             SaveCanvas((Bitmap)canvasField.GetValue(bar), Path.Combine(output, "floating-countdown.png"));
             bar.ClosePermanently();
+
+            // The idle mini-capsule launcher.
+            MiniCapsuleForm capsule = new MiniCapsuleForm(app);
+            capsule.ShowLauncher(monitor, BarPosition.TopCenter, int.MinValue, int.MinValue,
+                "大圈 90px · 2.8s/圈 · 不限时 · 准备 3 秒");
+            Pump(180);
+            FieldInfo capsuleCanvasField = typeof(MiniCapsuleForm).GetField("_canvas", BindingFlags.Instance | BindingFlags.NonPublic);
+            SaveCanvas((Bitmap)capsuleCanvasField.GetValue(capsule), Path.Combine(output, "capsule-idle.png"));
+            capsule.ClosePermanently();
             Console.WriteLine("UI previews written to " + output);
             Environment.Exit(0);
             return 0;

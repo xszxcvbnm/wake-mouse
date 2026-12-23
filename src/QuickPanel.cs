@@ -32,7 +32,8 @@ namespace WakeMouse
         private Label _timedValue;
         private SliderBar _radiusSlider;
         private SliderBar _periodSlider;
-        private SliderBar _timedSlider;
+        private BoxedTextBox _timedInput;
+        private Label _timedUnitLabel;
         private SegmentedControl _directionSegment;
         private SegmentedControl _durationSegment;
         private PillButton _moreButton;
@@ -115,8 +116,15 @@ namespace WakeMouse
             _durationSegment.SelectedIndexChanged += OnDurationModeChanged;
 
             _timedLabel = MakeLabel("持续时长", 13.2f, FontStyle.Regular, p.Ink, Rect(24, 246, 98, 36));
-            _timedSlider = MakeSlider(Rect(128, 246, 276, 36));
-            _timedValue = MakeValueLabel(Rect(414, 246, 82, 36));
+            _timedInput = new BoxedTextBox();
+            _timedInput.LayoutScale = scale;
+            _timedInput.BackColor = p.Window;
+            _timedInput.MaxLength = 10;
+            _timedInput.Bounds = Rect(128, 246, 130, 36);
+            _timedInput.AccessibleName = "持续时长（秒）";
+            _timedInput.ValueChanged += OnTimedInputChanged;
+            _timedUnitLabel = MakeLabel("秒", 12.4f, FontStyle.Regular, p.Muted, Rect(266, 246, 26, 36));
+            _timedValue = MakeValueLabel(Rect(298, 246, 198, 36));
 
             _moreButton = MakeButton("打开主界面", PillStyle.Secondary, 13f, FontStyle.Regular, Rect(24, 326, 120, 44));
             _moreButton.BackColor = p.Window;
@@ -132,7 +140,7 @@ namespace WakeMouse
             {
                 _titleLabel, _subtitleLabel, _radiusLabel, _radiusSlider, _radiusValue,
                 _periodLabel, _periodSlider, _periodValue, _directionLabel, _directionSegment,
-                _durationLabel, _durationSegment, _timedLabel, _timedSlider, _timedValue,
+                _durationLabel, _durationSegment, _timedLabel, _timedInput, _timedUnitLabel, _timedValue,
                 _moreButton, _stopButton, _continueButton
             });
             _loading = false;
@@ -193,10 +201,8 @@ namespace WakeMouse
 
             _directionSegment.SetSelectedSilently(S.Clockwise ? 0 : 1);
             _durationSegment.SetSelectedSilently(S.DurationKind == DurationMode.Timed ? 1 : 0);
-            _timedSlider.Minimum = 1;
-            _timedSlider.Maximum = 180;
-            _timedSlider.Step = 1;
-            _timedSlider.SetValueSilently(Math.Round(S.DurationSeconds / 60.0));
+            _timedInput.Value = S.DurationKind == DurationMode.Timed
+                ? S.DurationSeconds.ToString(CultureInfo.InvariantCulture) : "0";
             ApplyMotionSliderValues();
             _loading = false;
             UpdateDynamicState();
@@ -237,7 +243,8 @@ namespace WakeMouse
         {
             ThemePalette p = ThemeManager.Current;
             bool timed = S.DurationKind == DurationMode.Timed;
-            _timedSlider.Enabled = timed;
+            _timedInput.Enabled = timed;
+            _timedUnitLabel.ForeColor = timed ? p.Muted : p.Faint;
             _timedLabel.ForeColor = timed ? p.Ink : p.Faint;
             _timedValue.ForeColor = timed ? p.AccentDeep : p.Faint;
         }
@@ -255,7 +262,7 @@ namespace WakeMouse
                 _periodValue.Text = _periodSlider.Value.ToString("0.0", CultureInfo.InvariantCulture) + " 秒";
             }
             _timedValue.Text = S.DurationKind == DurationMode.Timed
-                ? ((int)Math.Round(_timedSlider.Value)).ToString(CultureInfo.InvariantCulture) + " 分钟"
+                ? TimeText.Compact(S.DurationSeconds)
                 : "不限时";
         }
 
@@ -272,10 +279,38 @@ namespace WakeMouse
                 if (S.Motion == MotionKind.Micro) S.MicroPeriodSeconds = Math.Round(_periodSlider.Value, 1);
                 else S.PeriodSeconds = Math.Round(_periodSlider.Value, 1);
             }
-            else if (sender == _timedSlider)
+            UpdateValueLabels();
+            _app.MarkSettingsEdited();
+        }
+
+        private void OnTimedInputChanged(object sender, EventArgs e)
+        {
+            if (_loading) return;
+            int seconds;
+            if (!int.TryParse(_timedInput.Value.Trim(), NumberStyles.None,
+                CultureInfo.InvariantCulture, out seconds)) return;
+            if (seconds == 0)
             {
-                S.DurationSeconds = Math.Max(AppSettings.MinDurationSeconds, (int)Math.Round(_timedSlider.Value) * 60);
+                if (S.DurationKind != DurationMode.Unlimited)
+                {
+                    S.DurationKind = DurationMode.Unlimited;
+                    _loading = true;
+                    _durationSegment.SetSelectedSilently(0);
+                    _loading = false;
+                }
             }
+            else
+            {
+                S.DurationSeconds = seconds;
+                if (S.DurationKind != DurationMode.Timed)
+                {
+                    S.DurationKind = DurationMode.Timed;
+                    _loading = true;
+                    _durationSegment.SetSelectedSilently(1);
+                    _loading = false;
+                }
+            }
+            UpdateDynamicState();
             UpdateValueLabels();
             _app.MarkSettingsEdited();
         }
@@ -291,8 +326,17 @@ namespace WakeMouse
         {
             if (_loading) return;
             S.DurationKind = _durationSegment.SelectedIndex == 1 ? DurationMode.Timed : DurationMode.Unlimited;
-            if (S.DurationKind == DurationMode.Timed && S.DurationSeconds < 60) S.DurationSeconds = 600;
-            _timedSlider.SetValueSilently(Math.Max(1, Math.Min(180, Math.Round(S.DurationSeconds / 60.0))));
+            _loading = true;
+            if (S.DurationKind == DurationMode.Timed)
+            {
+                if (S.DurationSeconds < AppSettings.MinDurationSeconds) S.DurationSeconds = 600;
+                _timedInput.Value = S.DurationSeconds.ToString(CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                _timedInput.Value = "0";
+            }
+            _loading = false;
             UpdateDynamicState();
             UpdateValueLabels();
             _app.MarkSettingsEdited();

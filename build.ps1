@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Version = '2.0.0'
+$Version = '2.1.0'
 $DistRoot = Join-Path $Root 'dist'
 $OutDir = Join-Path $DistRoot 'WakeMouse'
 $ZipPath = Join-Path $DistRoot ("WakeMouse-v{0}-win-x64.zip" -f $Version)
@@ -37,7 +37,7 @@ $manifest = Assert-ProjectFile 'src\app.manifest'
 $icon = Assert-ProjectFile 'assets\wakemouse.ico'
 $readme = Assert-ProjectFile 'README.md'
 $sourceNames = @(
-    'Geometry.cs', 'Model.cs', 'Native.cs', 'Theme.cs', 'Controls.cs', 'Hero.cs', 'FloatingBar.cs',
+    'Geometry.cs', 'Model.cs', 'Native.cs', 'Theme.cs', 'Controls.cs', 'Hero.cs', 'FloatingBar.cs', 'MiniCapsule.cs',
     'QuickPanel.cs', 'MainForm.cs', 'MainFormTabs.cs', 'AppController.cs', 'Program.cs', 'AssemblyInfo.cs'
 )
 $sources = @($sourceNames | ForEach-Object { Assert-ProjectFile (Join-Path 'src' $_) })
